@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+**/node_modules
+**/dist
+**/coverage
+**/.angular
+infra
+docs
+*.tfstate*
+*.tfplan
+.env*
+!.env.example

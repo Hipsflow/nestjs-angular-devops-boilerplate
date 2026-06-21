@@ -1,0 +1,58 @@
+name: Terraform
+
+on:
+  push:
+    paths: ["infra/**", ".github/workflows/terraform.yml"]
+  pull_request:
+    paths: ["infra/**", ".github/workflows/terraform.yml"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [development, staging, production]
+        default: development
+      run_plan:
+        description: Run an authenticated Terraform plan
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: 1.14.8 }
+      - name: Format check
+        run: terraform fmt -check -recursive infra
+      - name: Initialize and validate without a backend
+        run: bash scripts/terraform-validate.sh
+      - uses: terraform-linters/setup-tflint@v4
+      - name: TFLint
+        run: tflint --chdir=infra/terraform --init && tflint --chdir=infra/terraform
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: config
+          scan-ref: infra
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  plan:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_plan && vars.AWS_TERRAFORM_PLAN_ROLE_ARN != ''
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: terraform -chdir=infra/terraform init -backend=false -input=false
+      - name: Plan only; never apply
+        run: terraform -chdir=infra/terraform plan -input=false -lock=false -var-file=environments/${{ inputs.environment }}.tfvars

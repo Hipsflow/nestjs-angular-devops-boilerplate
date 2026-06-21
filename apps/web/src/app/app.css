@@ -1,0 +1,8 @@
+.site-header { align-items: center; background: #101828; color: white; display: flex; justify-content: space-between; padding: 1rem clamp(1rem, 5vw, 4rem); }
+.brand { color: white; font-size: 1.15rem; font-weight: 700; text-decoration: none; }
+nav { display: flex; gap: 1rem; }
+nav a { color: #d0d5dd; text-decoration: none; }
+nav a.active, nav a:hover { color: white; }
+main { margin: 0 auto; max-width: 1100px; min-height: calc(100vh - 150px); padding: 3rem 1.25rem; }
+footer { border-top: 1px solid #eaecf0; color: #667085; padding: 1.5rem; text-align: center; }
+@media (max-width: 640px) { .site-header { align-items: flex-start; flex-direction: column; gap: .75rem; } nav { flex-wrap: wrap; } }

@@ -1,0 +1,10 @@
+<header class="site-header">
+  <a class="brand" routerLink="/">DevOps Boilerplate</a>
+  <nav aria-label="Main navigation">
+    <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
+    <a routerLink="/status" routerLinkActive="active">API status</a>
+    <a routerLink="/examples" routerLinkActive="active">Examples</a>
+  </nav>
+</header>
+<main><router-outlet /></main>
+<footer>Reference implementation. No AWS resources are created automatically.</footer>

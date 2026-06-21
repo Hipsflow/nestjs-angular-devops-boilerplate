@@ -1,0 +1,3 @@
+github_repository = "example-owner/nestjs-angular-devops-boilerplate"
+state_bucket_name = "replace-with-a-globally-unique-state-bucket"
+aws_region        = "us-east-1"

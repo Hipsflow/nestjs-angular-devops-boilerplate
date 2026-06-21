@@ -1,0 +1,26 @@
+{
+  "name": "nestjs-angular-devops-boilerplate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production-oriented NestJS and Angular DevOps boilerplate",
+  "license": "MIT",
+  "engines": { "node": ">=20.19.0", "npm": ">=10.0.0" },
+  "workspaces": ["apps/api", "apps/web"],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm run start:dev -w @boilerplate/api\" \"npm start -w @boilerplate/web\"",
+    "build": "npm run build -ws --if-present",
+    "lint": "npm run lint -ws --if-present",
+    "test": "npm run test:cov -w @boilerplate/api && npm run test:ci -w @boilerplate/web",
+    "test:e2e": "npm run test:e2e -w @boilerplate/api",
+    "docker:up": "docker compose up --build",
+    "docker:down": "docker compose down --remove-orphans",
+    "docker:smoke": "bash scripts/smoke-test.sh",
+    "terraform:fmt": "terraform -chdir=infra/bootstrap fmt -recursive && terraform -chdir=infra/terraform fmt -recursive",
+    "terraform:validate": "bash scripts/terraform-validate.sh"
+  },
+  "devDependencies": { "concurrently": "9.2.3" },
+  "overrides": {
+    "js-yaml": "5.0.0",
+    "multer": "2.2.0"
+  }
+}

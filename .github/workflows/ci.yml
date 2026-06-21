@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.19.5
+          cache: npm
+      - run: npm ci
+      - name: Lint API and web
+        run: npm run lint
+      - name: API unit tests and coverage
+        run: npm run test:cov -w @boilerplate/api -- --runInBand
+      - name: API end-to-end tests
+        run: npm run test:e2e
+      - name: Web unit and integration tests
+        run: npm run test:ci -w @boilerplate/web
+      - name: Build applications
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-reports
+          path: |
+            apps/api/coverage
+            coverage/web
+          if-no-files-found: warn
+          retention-days: 14

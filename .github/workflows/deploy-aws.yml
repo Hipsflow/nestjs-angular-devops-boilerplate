@@ -1,0 +1,99 @@
+name: Deploy AWS
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Protected GitHub Environment to deploy
+        type: choice
+        options: [development, staging, production]
+        required: true
+      version:
+        description: Release tag used for immutable image metadata
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify environment configuration
+        env:
+          REQUIRED: AWS_REGION AWS_DEPLOY_ROLE_ARN ECR_REPOSITORY ECS_CLUSTER ECS_SERVICE FRONTEND_BUCKET CLOUDFRONT_DISTRIBUTION_ID HEALTHCHECK_URL
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+          FRONTEND_BUCKET: ${{ vars.FRONTEND_BUCKET }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+          HEALTHCHECK_URL: ${{ vars.HEALTHCHECK_URL }}
+        run: |
+          for name in $REQUIRED; do
+            test -n "${!name:-}" || { echo "Missing GitHub Environment variable: $name"; exit 1; }
+          done
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - uses: actions/setup-node@v4
+        with: { node-version: 20.19.5, cache: npm }
+      - run: npm ci
+
+      - name: Record current ECS task definition
+        id: current
+        run: |
+          task_definition="$(aws ecs describe-services --cluster '${{ vars.ECS_CLUSTER }}' --services '${{ vars.ECS_SERVICE }}' --query 'services[0].taskDefinition' --output text)"
+          echo "task_definition=$task_definition" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push API image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          IMAGE_TAG: ${{ github.sha }}
+          RELEASE_TAG: ${{ inputs.version }}
+        run: |
+          docker build --target runtime -f docker/api.Dockerfile -t "$REGISTRY/$REPOSITORY:$IMAGE_TAG" .
+          docker tag "$REGISTRY/$REPOSITORY:$IMAGE_TAG" "$REGISTRY/$REPOSITORY:$RELEASE_TAG"
+          docker push "$REGISTRY/$REPOSITORY:$IMAGE_TAG"
+          docker push "$REGISTRY/$REPOSITORY:$RELEASE_TAG"
+          echo "API_IMAGE=$REGISTRY/$REPOSITORY:$IMAGE_TAG" >> "$GITHUB_ENV"
+
+      - name: Register and deploy API task definition
+        env:
+          CURRENT_TASK: ${{ steps.current.outputs.task_definition }}
+        run: |
+          aws ecs describe-task-definition --task-definition "$CURRENT_TASK" --query taskDefinition > task-definition.json
+          jq --arg image "$API_IMAGE" 'del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy) | .containerDefinitions |= map(if .name == "api" then .image = $image else . end)' task-definition.json > next-task-definition.json
+          next_task="$(aws ecs register-task-definition --cli-input-json file://next-task-definition.json --query 'taskDefinition.taskDefinitionArn' --output text)"
+          aws ecs update-service --cluster '${{ vars.ECS_CLUSTER }}' --service '${{ vars.ECS_SERVICE }}' --task-definition "$next_task" >/dev/null
+          aws ecs wait services-stable --cluster '${{ vars.ECS_CLUSTER }}' --services '${{ vars.ECS_SERVICE }}'
+
+      - name: Build and upload frontend
+        run: |
+          npm run build -w @boilerplate/web
+          aws s3 sync apps/web/dist/web/browser "s3://${{ vars.FRONTEND_BUCKET }}" --delete --only-show-errors
+          invalidation="$(aws cloudfront create-invalidation --distribution-id '${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}' --paths '/*' --query 'Invalidation.Id' --output text)"
+          aws cloudfront wait invalidation-completed --distribution-id '${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}' --id "$invalidation"
+
+      - name: Verify deployed health
+        run: curl --fail --show-error --retry 12 --retry-delay 10 --retry-all-errors '${{ vars.HEALTHCHECK_URL }}'
+
+      - name: Roll back ECS after a failed deployment
+        if: failure() && steps.current.outputs.task_definition != ''
+        run: |
+          aws ecs update-service --cluster '${{ vars.ECS_CLUSTER }}' --service '${{ vars.ECS_SERVICE }}' --task-definition '${{ steps.current.outputs.task_definition }}' >/dev/null
+          aws ecs wait services-stable --cluster '${{ vars.ECS_CLUSTER }}' --services '${{ vars.ECS_SERVICE }}'
+          echo "ECS restored to ${{ steps.current.outputs.task_definition }}. Follow docs/DEPLOYMENT.md to restore an S3 object version if frontend rollback is required." >> "$GITHUB_STEP_SUMMARY"

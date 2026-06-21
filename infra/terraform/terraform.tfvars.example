@@ -1,0 +1,11 @@
+environment = "development"
+aws_region  = "us-east-1"
+api_image   = "replace-with-immutable-ecr-image-uri"
+
+# Cost controls. RDS and NAT incur charges. Private Fargate needs NAT or VPC endpoints.
+enable_nat_gateway = true
+enable_rds         = false
+api_desired_count  = 1
+
+# Never place a real password in a committed tfvars file.
+database_password = null
