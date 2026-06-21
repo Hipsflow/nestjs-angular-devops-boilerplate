@@ -14,7 +14,7 @@ CMD ["npm", "start", "-w", "@boilerplate/web", "--", "--host", "0.0.0.0", "--por
 FROM development AS build
 RUN npm run build -w @boilerplate/web
 
-FROM nginxinc/nginx-unprivileged:1.27.4-alpine3.21 AS runtime
+FROM nginxinc/nginx-unprivileged:1.28.0-alpine3.21 AS runtime
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=build --chown=101:101 /workspace/apps/web/dist/web/browser /usr/share/nginx/html
 USER 101
