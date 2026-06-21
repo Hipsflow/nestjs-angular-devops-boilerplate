@@ -31,7 +31,7 @@ jobs:
         run: terraform fmt -check -recursive infra
       - name: Initialize and validate without a backend
         run: bash scripts/terraform-validate.sh
-      - uses: terraform-linters/setup-tflint@v4
+      - uses: terraform-linters/setup-tflint@v6
       - name: TFLint
         run: tflint --chdir=infra/terraform --init && tflint --chdir=infra/terraform
       - uses: aquasecurity/trivy-action@0.33.1
