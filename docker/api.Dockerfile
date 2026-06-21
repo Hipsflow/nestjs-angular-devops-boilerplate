@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM node:20.19.5-alpine3.21 AS development
+FROM node:25.2.1-alpine3.21 AS development
 WORKDIR /workspace
 RUN chown node:node /workspace
 USER node
@@ -14,14 +14,14 @@ CMD ["npm", "run", "start:dev", "-w", "@boilerplate/api"]
 FROM development AS build
 RUN npm run build -w @boilerplate/api
 
-FROM node:20.19.5-alpine3.21 AS production-dependencies
+FROM node:25.2.1-alpine3.21 AS production-dependencies
 WORKDIR /workspace
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 RUN npm ci --omit=dev --workspace @boilerplate/api
 
-FROM node:20.19.5-alpine3.21 AS runtime
+FROM node:25.2.1-alpine3.21 AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=production-dependencies --chown=node:node /workspace/node_modules ./node_modules

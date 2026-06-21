@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-FROM node:20.19.5-alpine3.21 AS development
+FROM node:25.2.1-alpine3.21 AS development
 WORKDIR /workspace
 RUN chown node:node /workspace
 USER node
